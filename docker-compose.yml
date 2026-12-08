@@ -1,0 +1,194 @@
+version: "3.9"
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ms_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"     # AMQP
+      - "15672:15672"   # RabbitMQ UI
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  order_postgres:
+    image: postgres:16
+    container_name: ms_order_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: order_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - order_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d order_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  payment_postgres:
+    image: postgres:16
+    container_name: ms_payment_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: payment_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - payment_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payment_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: ms_pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - order_postgres
+      - payment_postgres
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  order_api:
+    image: python:3.13-slim
+    container_name: ms_order_api
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m uvicorn src.order_service.api.app:app --host 0.0.0.0 --port 8001"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    ports:
+      - "8001:8001"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      order_postgres:
+        condition: service_healthy
+
+  payment_api:
+    image: python:3.13-slim
+    container_name: ms_payment_api
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m uvicorn src.payment_service.api.app:app --host 0.0.0.0 --port 8002"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    ports:
+      - "8002:8002"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      payment_postgres:
+        condition: service_healthy
+
+  order_outbox_worker:
+    image: python:3.13-slim
+    container_name: ms_order_outbox_worker
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m src.order_service.workers.run_outbox_relay"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      order_postgres:
+        condition: service_healthy
+
+  order_consumer_worker:
+    image: python:3.13-slim
+    container_name: ms_order_consumer_worker
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m src.order_service.workers.run_consumer"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      order_postgres:
+        condition: service_healthy
+
+  payment_outbox_worker:
+    image: python:3.13-slim
+    container_name: ms_payment_outbox_worker
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m src.payment_service.workers.run_outbox_relay"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      payment_postgres:
+        condition: service_healthy
+
+  payment_consumer_worker:
+    image: python:3.13-slim
+    container_name: ms_payment_consumer_worker
+    working_dir: /app
+    volumes:
+      - ./:/app
+    # change to Dockerfile + build later
+    command: >
+      sh -c "pip install -r requirements.txt &&
+             python -m src.payment_service.workers.run_consumer"
+    environment:
+      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      payment_postgres:
+        condition: service_healthy
+
+volumes:
+  order_pg_data:
+  payment_pg_data:
+  pgadmin_data:

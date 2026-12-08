@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+
+# Secrets (never commit)
+.env
+.env.*
+!.env.example
+
+# Project-specific
+src/current_info.py
+src/user_service
