@@ -108,15 +108,20 @@ class PaymentConsumer:
         if not unique_messages:
             return None
 
-        # list of (inbox_event, message)
+                # list of (inbox_event, message)
         events = []
         for message in unique_messages:
-            body = json.loads(message.body.decode())
-            order_id = UUID(body["order_id"])
-            user_id = UUID(body["user_id"])
-            amount = Decimal(body["amount"])
-            description = body["description"]
-            created_at = datetime.fromisoformat(body["created_at"])
+            try:
+                body = json.loads(message.body.decode())
+                order_id = UUID(body["order_id"])
+                user_id = UUID(body["user_id"])
+                amount = Decimal(body["amount"])
+                description = body["description"]
+                created_at = datetime.fromisoformat(body["created_at"])
+            except Exception as e:
+                print(f"[PaymentConsumer] Malformed message (fields), sending to DLQ: {e}")
+                await message.reject(requeue=False)
+                continue
 
             events.append((InboxEvent(
                 aggregate_id=order_id,

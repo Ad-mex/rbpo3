@@ -1,0 +1,15 @@
+=== F-03: message with valid JSON but missing fields (order.payment) ===
+--- Test 1: {order_id} only (no user_id) ---
+  [reset] stopping payment consumer to release unacked...
+  publish -> {"order_id":"b54e355b-7a1d-4bb8-97f3-c1d213d1b62b"}
+  response: {"routed":true}
+  [OK]   order.payment drained: order.payment rmq=0/0 (API agrees)
+  [OK]   order.payment.dlq received message: order.payment.dlq rmq=1/0 (API agrees)
+--- Test 2: {order_id, user_id, amount=not-a-number} ---
+  [reset] stopping payment consumer to release unacked...
+  publish -> {"order_id":"e2a6ec9b-5fed-44de-8d36-2a8c123f5e0d","user_id":"1e78bee1-018a-40e3-aa86-cd68074ba611","amount":"not-a-number","description":"x","created_at":"2026-01-01T00:00:00"}
+  response: {"routed":true}
+  [OK]   order.payment drained: order.payment rmq=0/0 (API agrees)
+  [OK]   order.payment.dlq received message: order.payment.dlq rmq=1/0 (API agrees)
+
+[PASS] F-03 fixed: field-level malformed messages go to DLQ
