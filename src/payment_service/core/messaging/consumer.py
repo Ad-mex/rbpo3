@@ -93,8 +93,13 @@ class PaymentConsumer:
 
         # O(m * log(n)), where n = size(outbox_repo), m = size(raw_messages_batch)
         for message in raw_messages_batch:
-            body = json.loads(message.body.decode())
-            aggregate_id = UUID(body["order_id"])
+            try:
+                body = json.loads(message.body.decode())
+                aggregate_id = UUID(body["order_id"])
+            except Exception as e:
+                print(f"[PaymentConsumer] Malformed message, sending to DLQ: {e}")
+                await message.reject(requeue=False)
+                continue
             if await outbox_repo.exists_by_aggregate_id(aggregate_id):
                 await message.ack()     # idempotency
                 continue
@@ -155,7 +160,7 @@ class PaymentConsumer:
 
             print(f"[PaymentConsumer] Processing {len(events)} events")
 
-            for (event, _) in events:
+            for (event, message) in events:
                 try:
                     outbox_event = await self._process_event(event, payment_service)
                     await inbox_repo.add(event)
@@ -163,7 +168,7 @@ class PaymentConsumer:
                 except Exception as e:
                     await session.rollback()
                     print(f"[PaymentConsumer] Failed to process {event.id}: {e}")
-
+                    await message.reject(requeue=False)
                     break
             else:
                 # All events processed successfully

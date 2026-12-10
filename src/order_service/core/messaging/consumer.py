@@ -99,13 +99,18 @@ class OrderConsumer:
         # list of (inbox_event, message)
         events = []
         for message in raw_messages_batch:
-            body = json.loads(message.body.decode())
-            order_id = UUID(body["order_id"])
-            user_id = UUID(body["user_id"])
-            payment_result = body["payment_result"]
-            amount = Decimal(body["amount"])
-            description = body["description"]
-            created_at = datetime.fromisoformat(body["created_at"])
+            try:
+                body = json.loads(message.body.decode())
+                order_id = UUID(body["order_id"])
+                user_id = UUID(body["user_id"])
+                payment_result = body["payment_result"]
+                amount = Decimal(body["amount"])
+                description = body["description"]
+                created_at = datetime.fromisoformat(body["created_at"])
+            except Exception as e:
+                print(f"[OrderConsumer] Malformed message, sending to DLQ: {e}")
+                await message.reject(requeue=False)
+                continue
 
             events.append((InboxEvent(
                 aggregate_id=order_id,
@@ -149,13 +154,13 @@ class OrderConsumer:
 
             print(f"[OrderConsumer] Processing {len(events)} events")
 
-            for (event, _) in events:
+            for (event, message) in events:
                 try:
                     await self._process_event(event, order_service, order_repo)
                 except Exception as e:
                     await session.rollback()
                     print(f"[OrderConsumer] Failed to process {event.id}: {e}")
-
+                    await message.reject(requeue=False)
                     break
             else:
                 # All events processed successfully
