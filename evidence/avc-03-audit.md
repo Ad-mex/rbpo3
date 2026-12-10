@@ -6,7 +6,6 @@
 что всё работает.
 
 ## Объект до
-commit 5344893585822300950f58d236b204e9880cee0d
 requirements.txt в исходном виде: fastapi 0.136.0, starlette 1.0.0,
 anyio 4.13.0, idna 3.12, multidict 6.7.1 и остальные пакеты.
 

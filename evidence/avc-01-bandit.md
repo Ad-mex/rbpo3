@@ -12,8 +12,7 @@ Shell скрипты в scripts/ Bandit вообще не читает, это b
 Итого область: `src/`, loc = 1454, nosec = 0, skipped_tests = 0.
 Профиль по умолчанию, все встроенные плагины.
 
-## На каком коммите
-commit 5344893585822300950f58d236b204e9880cee0d
+## Объект до
 Рабочее дерево по отслеживаемым файлам чистое. В `git status --short` только
 неотслеживаемые файлы: artifacts/bandit_log.json, gitlog.txt, gitlog_ascii.txt,
 out.txt, plan.md. Код они не меняют.
