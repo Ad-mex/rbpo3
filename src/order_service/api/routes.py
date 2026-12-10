@@ -24,7 +24,6 @@ class CreateOrderBody(BaseModel):
 
 class OrderCreatedResponse(BaseModel):
     order_id: UUID
-    user_id: UUID
     amount: str
     description: str
 
@@ -65,7 +64,6 @@ async def create_order(
         )
     return OrderCreatedResponse(
         order_id=order.id,
-        user_id=order.user_id,
         amount=str(order.amount),
         description=order.description,
     )

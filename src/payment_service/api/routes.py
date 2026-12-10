@@ -25,7 +25,6 @@ class DepositAccountBody(BaseModel):
     amount: Decimal = Field(..., gt=0)
 
 class AccountResponse(BaseModel):
-    user_id: UUID
     balance: Decimal
     currency: str
 
@@ -71,7 +70,6 @@ async def create_account(
         )
 
     return AccountResponse(
-        user_id=account.user_id,
         balance=account.balance,
         currency=account.currency,
     )
@@ -110,7 +108,6 @@ async def deposit_account(
         )
 
     return AccountResponse(
-        user_id=account.user_id,
         balance=account.balance,
         currency=account.currency,
     )
