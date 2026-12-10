@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   rabbitmq:
     image: rabbitmq:3-management
@@ -8,10 +6,10 @@ services:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
     ports:
-      - "5672:5672"     # AMQP
-      - "15672:15672"   # RabbitMQ UI
+      - "5672:5672"
+      - "15672:15672"
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      test: ["CMD-SHELL", "test -f /var/lib/rabbitmq/.erlang.cookie && rabbitmq-diagnostics -q ping"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -70,11 +68,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m uvicorn src.order_service.api.app:app --host 0.0.0.0 --port 8001"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m uvicorn src.order_service.api.app:app --host 0.0.0.0 --port 8001"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -92,11 +91,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m uvicorn src.payment_service.api.app:app --host 0.0.0.0 --port 8002"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m uvicorn src.payment_service.api.app:app --host 0.0.0.0 --port 8002"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -114,11 +114,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m src.order_service.workers.run_outbox_relay"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m src.order_service.workers.run_outbox_relay"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -134,11 +135,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m src.order_service.workers.run_consumer"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m src.order_service.workers.run_consumer"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -154,11 +156,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m src.payment_service.workers.run_outbox_relay"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m src.payment_service.workers.run_outbox_relay"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -174,11 +177,12 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    # change to Dockerfile + build later
+      - pip-cache:/pip-cache
     command: >
-      sh -c "pip install -r requirements.txt &&
-             python -m src.payment_service.workers.run_consumer"
+      sh -c "pip install --cache-dir /pip-cache -r requirements.txt &&
+             python -u -m src.payment_service.workers.run_consumer"
     environment:
+      PIP_CACHE_DIR: /pip-cache
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
@@ -192,3 +196,4 @@ volumes:
   order_pg_data:
   payment_pg_data:
   pgadmin_data:
+  pip-cache:
