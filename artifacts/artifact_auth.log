@@ -1,0 +1,18 @@
+=== Auth contract check (T-01/T-02) ===
+--- Test 1: POST /orders, X-User-Id(A) != body.user_id(B) ---
+  HTTP 201
+  [VULNERABLE] POST /orders accepted (201) with mismatched user_id — order created for another user
+--- Test 2: POST /orders, no X-User-Id ---
+  HTTP 201
+  [VULNERABLE] POST /orders accepted (201) without X-User-Id
+--- Test 3: POST /payments/deposit_account, X-User-Id(A) != body.user_id(B) ---
+  HTTP 200
+  [VULNERABLE] POST /payments/deposit_account accepted (200) with mismatched user_id — deposited to another user
+--- Test 4: POST /orders, X-User-Id == body.user_id (regression) ---
+  HTTP 201
+  [OK]         POST /orders accepted (201) when X-User-Id == body.user_id
+--- Test 5: POST /payments/deposit_account, X-User-Id == body.user_id (regression) ---
+  HTTP 200
+  [OK]         POST /payments/deposit_account accepted (200) when X-User-Id == body.user_id
+
+[VULNERABLE] 3 check(s) failed — API trusts body.user_id without verifying X-User-Id
