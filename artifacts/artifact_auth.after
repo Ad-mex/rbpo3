@@ -1,0 +1,25 @@
+=== Auth contract check (secret + HMAC, T-01/T-02) ===
+--- Test 1: POST /orders, no X-User-Secret ---
+  HTTP 401
+  [OK]         POST /orders rejected (401) without X-User-Secret
+--- Test 2: POST /orders, X-User-Secret too short ---
+  HTTP 400
+  [OK]         POST /orders rejected (400) with short X-User-Secret
+--- Test 3: POST /orders, valid X-User-Secret ---
+  user_id: 017974c9-ee10-02c2-4712-88958610f94c
+  [OK]         POST /orders accepted, user_id derived: 017974c9-ee10-02c2-4712-88958610f94c
+--- Test 4: same secret -> same user_id (determinism) ---
+  user_id: 017974c9-ee10-02c2-4712-88958610f94c
+  [OK]         same secret -> same user_id (017974c9-ee10-02c2-4712-88958610f94c)
+--- Test 5: different secret -> different user_id ---
+  user_id: 2b7eabbc-c5a0-91f1-a58c-b52621703553
+  [OK]         different secret -> different user_id (2b7eabbc-c5a0-91f1-a58c-b52621703553 != 017974c9-ee10-02c2-4712-88958610f94c)
+--- Test 6: order_api and payment_api agree on user_id ---
+  order_api   user_id: 017974c9-ee10-02c2-4712-88958610f94c
+  payment_api user_id: 017974c9-ee10-02c2-4712-88958610f94c
+  [OK]         order_api and payment_api derive same user_id
+--- Test 7: POST /payments/deposit_account, valid secret (regression) ---
+  HTTP 200
+  [OK]         POST /payments/deposit_account accepted (200) with valid secret
+
+[PASS] Auth contract enforced: server derives user_id from X-User-Secret

@@ -5,9 +5,10 @@ from decimal import Decimal
 from typing import AsyncGenerator
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field   # pydantic checks types (convenient for FastAPI)
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.common.auth import get_current_user_id
 from src.order_service.core.db import async_session_factory
 from src.order_service.core.db import OrderRepository, OutboxRepository
 from src.order_service.core.services import OrderService
@@ -17,7 +18,6 @@ router = APIRouter(tags=["orders"])
 
 
 class CreateOrderBody(BaseModel):
-    user_id: UUID
     amount: Decimal = Field(..., gt=0)
     description: str = Field(..., min_length=1, max_length=500)
 
@@ -42,16 +42,17 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def create_order(
     body: CreateOrderBody,
     session: AsyncSession = Depends(get_session),
+    current_user_id: UUID = Depends(get_current_user_id),
 ) -> OrderCreatedResponse:
     order_service = OrderService()
     order_repo = OrderRepository(session)
     outbox_repo = OutboxRepository(session)
     order, outbox_event = order_service.create_order(
-        user_id=body.user_id,
+        user_id=current_user_id,
         amount=body.amount,
         description=body.description,
     )
-    
+
     try:
         await order_repo.add(order)
         await outbox_repo.add(outbox_event)

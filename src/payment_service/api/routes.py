@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field   # pydantic checks types (convenient for FastAPI)
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.common.auth import get_current_user_id
 from src.payment_service.core.db import async_session_factory
 from src.payment_service.core.db import AccountsRepository
 from src.payment_service.core.services import PaymentService
@@ -17,12 +18,10 @@ router = APIRouter(tags=["payments"])
 
 
 class CreateAccountBody(BaseModel):
-    user_id: UUID
     currency: str = Field(default="USD", min_length=1, max_length=10)
 
 
 class DepositAccountBody(BaseModel):
-    user_id: UUID
     amount: Decimal = Field(..., gt=0)
 
 class AccountResponse(BaseModel):
@@ -34,7 +33,6 @@ class AccountResponse(BaseModel):
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
     async with async_session_factory() as session:
         yield session
-        
 
 # create an account
 @router.post(
@@ -45,13 +43,14 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 async def create_account(
     body: CreateAccountBody,
     session: AsyncSession = Depends(get_session),
+    current_user_id: UUID = Depends(get_current_user_id),
 ) -> AccountResponse:
     accounts_repo = AccountsRepository(session)
     payment_service = PaymentService(accounts_repo)
 
-    await payment_service.create_account(body.user_id)
+    await payment_service.create_account(current_user_id)
 
-    account = await accounts_repo.get_by_user_id(body.user_id)
+    account = await accounts_repo.get_by_user_id(current_user_id)
     if account is None:
         await session.rollback()
         raise HTTPException(
@@ -87,14 +86,15 @@ async def create_account(
 async def deposit_account(
     body: DepositAccountBody,
     session: AsyncSession = Depends(get_session),
+    current_user_id: UUID = Depends(get_current_user_id),
 ) -> AccountResponse:
     accounts_repo = AccountsRepository(session)
-    account = await accounts_repo.get_by_user_id(body.user_id)
+    account = await accounts_repo.get_by_user_id(current_user_id)
 
     if account is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Account for user {body.user_id} not found",
+            detail=f"Account for user {current_user_id} not found",
         )
 
     account.deposit(body.amount)

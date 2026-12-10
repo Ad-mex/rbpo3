@@ -77,6 +77,7 @@ services:
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      USER_ID_PEPPER: 0c66fdf4b0a260f216c6eba66949bac9353364d89313dba0de5cfc74d1d8128b
     ports:
       - "8001:8001"
     depends_on:
@@ -100,6 +101,7 @@ services:
       ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
       PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
       RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      USER_ID_PEPPER: 0c66fdf4b0a260f216c6eba66949bac9353364d89313dba0de5cfc74d1d8128b
     ports:
       - "8002:8002"
     depends_on:
