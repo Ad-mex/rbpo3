@@ -1,0 +1,13 @@
+=== F-03: message with valid JSON but missing fields (order.payment) ===
+--- Test 1: {order_id} only (no user_id) ---
+  [reset] stopping payment consumer to release unacked...
+  publish -> {"order_id":"467b8a6a-1483-410e-83ab-ca2359ab99a1"}
+  response: {"routed":true}
+  [FAIL] order.payment not empty after 30s: rmq=1/1 — message hung unacked (F-03 reproduced)
+--- Test 2: {order_id, user_id, amount=not-a-number} ---
+  [reset] stopping payment consumer to release unacked...
+  publish -> {"order_id":"08d5f321-08c3-49a2-9522-d3912da0ad26","user_id":"1ca1351f-9370-4bd2-8ce7-9729d1c25a27","amount":"not-a-number","description":"x","created_at":"2026-01-01T00:00:00"}
+  response: {"routed":true}
+  [FAIL] order.payment not empty after 30s: rmq=1/1 — message hung unacked (F-03 reproduced)
+
+[FAIL] 2 check(s) failed — F-03 reproduced (messages hung unacked, DLQ empty)
