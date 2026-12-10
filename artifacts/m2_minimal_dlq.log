@@ -1,0 +1,12 @@
+=== DLQ behavior check (API + rabbitmqctl) ===
+  [reset] restarting consumers to release unacked messages...
+--- order consumer ---
+  publish not-a-json -> order.payment_success: {"routed":true}
+  [OK]   order consumer: order.status drained: order.status rmq=0/0 (API agrees)
+  [OK]   order consumer: order.status.dlq received message: order.status.dlq rmq=1/0 (API agrees)
+--- payment consumer ---
+  publish not-a-json -> order.created: {"routed":true}
+  [OK]   payment consumer: order.payment drained: order.payment rmq=0/0 (API agrees)
+  [OK]   payment consumer: order.payment.dlq received message: order.payment.dlq rmq=1/0 (API agrees)
+
+[PASS] DLQ works for both consumers (API and rabbitmqctl agree)
