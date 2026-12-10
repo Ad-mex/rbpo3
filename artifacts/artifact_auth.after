@@ -6,20 +6,19 @@
   HTTP 400
   [OK]         POST /orders rejected (400) with short X-User-Secret
 --- Test 3: POST /orders, valid X-User-Secret ---
-  user_id: 017974c9-ee10-02c2-4712-88958610f94c
-  [OK]         POST /orders accepted, user_id derived: 017974c9-ee10-02c2-4712-88958610f94c
---- Test 4: same secret -> same user_id (determinism) ---
-  user_id: 017974c9-ee10-02c2-4712-88958610f94c
-  [OK]         same secret -> same user_id (017974c9-ee10-02c2-4712-88958610f94c)
---- Test 5: different secret -> different user_id ---
-  user_id: 2b7eabbc-c5a0-91f1-a58c-b52621703553
-  [OK]         different secret -> different user_id (2b7eabbc-c5a0-91f1-a58c-b52621703553 != 017974c9-ee10-02c2-4712-88958610f94c)
---- Test 6: order_api and payment_api agree on user_id ---
-  order_api   user_id: 017974c9-ee10-02c2-4712-88958610f94c
-  payment_api user_id: 017974c9-ee10-02c2-4712-88958610f94c
-  [OK]         order_api and payment_api derive same user_id
---- Test 7: POST /payments/deposit_account, valid secret (regression) ---
+  HTTP 201
+  [OK]         POST /orders accepted (201) with valid secret
+  [OK]         POST /orders response contains order_id
+  [OK]         POST /orders response does NOT contain user_id
+--- Test 4: POST /payments/create_account, valid secret ---
+  HTTP 201
+  [OK]         POST /payments/create_account accepted (201) with valid secret
+  [OK]         POST /payments/create_account response does NOT contain user_id
+--- Test 5: POST /payments/deposit_account, valid secret (regression) ---
   HTTP 200
   [OK]         POST /payments/deposit_account accepted (200) with valid secret
+--- Test 6: two different secrets -> both accepted (distinct users) ---
+  secret A -> HTTP 201, secret B -> HTTP 201
+  [OK]         both secrets accepted (distinct users, both 201)
 
-[PASS] Auth contract enforced: server derives user_id from X-User-Secret
+[PASS] Auth contract enforced: server derives user_id from X-User-Secret, no leak

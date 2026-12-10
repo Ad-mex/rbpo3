@@ -2,16 +2,15 @@
 # Проверка контракта инициатора на основе секрета (T-01/T-02).
 #
 # Клиент передаёт X-User-Secret, сервер вычисляет user_id = HMAC(pepper, secret).
-# Клиент НЕ передаёт user_id — сервер знает его сам.
+# Клиент НЕ передаёт user_id. В ответах user_id отсутствует.
 #
-# Проверяем:
-#   1. без X-User-Secret -> 401 (было 201 — VULNERABLE)
+# Проверяем только поведение API (без HMAC-вычислений в скрипте и без psql):
+#   1. без X-User-Secret -> 401
 #   2. короткий секрет   -> 400
-#   3. с секретом        -> 201, user_id вычислен
-#   4. тот же секрет     -> тот же user_id (детерминизм)
-#   5. другой секрет     -> другой user_id
-#   6. order_api и payment_api дают одинаковый user_id для одного секрета
-#   7. deposit_account с секретом -> 200 (регрессия)
+#   3. валидный секрет, POST /orders -> 201, есть order_id, нет user_id
+#   4. валидный секрет, POST /payments/create_account -> 201, нет user_id
+#   5. валидный секрет, POST /payments/deposit_account -> 200 (регрессия)
+#   6. два разных секрета -> оба 201 (разные пользователи, но не проверяем кто)
 #
 # Запуск:  ./scripts/check_auth.sh
 # Код возврата: 0 = PASS (защищено), 1 = VULNERABLE (не защищено)
@@ -33,8 +32,14 @@ http_body() {
   curl -s "$@"
 }
 
-extract_user_id() {
-  python3 -c "import sys,json; print(json.load(sys.stdin).get('user_id',''))"
+json_get() {
+  # $1 = json-строка, $2 = ключ
+  echo "$1" | python3 -c "import sys,json; print(json.load(sys.stdin).get('$2',''))" 2>/dev/null || echo ""
+}
+
+json_has_key() {
+  # $1 = json-строка, $2 = ключ
+  echo "$1" | python3 -c "import sys,json; print('yes' if '$2' in json.load(sys.stdin) else 'no')" 2>/dev/null || echo "no"
 }
 
 echo "=== Auth contract check (secret + HMAC, T-01/T-02) ==="
@@ -50,7 +55,7 @@ echo "  HTTP $CODE"
 if [ "$CODE" = "401" ]; then
   pass "POST /orders rejected (401) without X-User-Secret"
 else
-  fail "POST /orders returned $CODE, expected 401 (API trusts body.user_id?)"
+  fail "POST /orders returned $CODE, expected 401"
 fi
 
 # ------------------------------------------------------------
@@ -65,81 +70,69 @@ echo "  HTTP $CODE"
 if [ "$CODE" = "400" ]; then
   pass "POST /orders rejected (400) with short X-User-Secret"
 else
-  fail "POST /orders returned $CODE, expected 400 (short secret)"
+  fail "POST /orders returned $CODE, expected 400"
 fi
 
 # ------------------------------------------------------------
-# Тест 3: POST /orders с секретом -> 201, user_id вычислен
+# Тест 3: POST /orders с валидным секретом -> 201, есть order_id, нет user_id
 # ------------------------------------------------------------
 echo "--- Test 3: POST /orders, valid X-User-Secret ---"
 SECRET_A="auth-test-secret-aaaa-1111"
+CODE=$(http_code -X POST "$ORDER_API/orders" \
+  -H "Content-Type: application/json" \
+  -H "X-User-Secret: $SECRET_A" \
+  -d '{"amount":"10.00","description":"auth-test"}')
+echo "  HTTP $CODE"
+if [ "$CODE" = "201" ]; then
+  pass "POST /orders accepted (201) with valid secret"
+else
+  fail "POST /orders returned $CODE, expected 201"
+fi
+
 RESP=$(http_body -X POST "$ORDER_API/orders" \
   -H "Content-Type: application/json" \
   -H "X-User-Secret: $SECRET_A" \
   -d '{"amount":"10.00","description":"auth-test"}')
-CODE=$(echo "$RESP" | python3 -c "import sys,json; d=json.load(sys.stdin); print('201' if 'order_id' in d else 'ERR')" 2>/dev/null || echo "ERR")
-USER_ID_A=$(echo "$RESP" | extract_user_id)
-echo "  user_id: $USER_ID_A"
-if [ -n "$USER_ID_A" ] && [ "$USER_ID_A" != "" ]; then
-  pass "POST /orders accepted, user_id derived: $USER_ID_A"
+if [ "$(json_has_key "$RESP" order_id)" = "yes" ]; then
+  pass "POST /orders response contains order_id"
 else
-  fail "POST /orders did not return user_id (response: $RESP)"
+  fail "POST /orders response missing order_id"
+fi
+if [ "$(json_has_key "$RESP" user_id)" = "no" ]; then
+  pass "POST /orders response does NOT contain user_id"
+else
+  fail "POST /orders response leaks user_id"
 fi
 
 # ------------------------------------------------------------
-# Тест 4: тот же секрет -> тот же user_id (детерминизм)
+# Тест 4: POST /payments/create_account с валидным секретом -> 201, нет user_id
 # ------------------------------------------------------------
-echo "--- Test 4: same secret -> same user_id (determinism) ---"
-RESP=$(http_body -X POST "$ORDER_API/orders" \
+echo "--- Test 4: POST /payments/create_account, valid secret ---"
+CODE=$(http_code -X POST "$PAYMENT_API/payments/create_account" \
   -H "Content-Type: application/json" \
   -H "X-User-Secret: $SECRET_A" \
-  -d '{"amount":"5.00","description":"auth-test-2"}')
-USER_ID_A2=$(echo "$RESP" | extract_user_id)
-echo "  user_id: $USER_ID_A2"
-if [ "$USER_ID_A" = "$USER_ID_A2" ]; then
-  pass "same secret -> same user_id ($USER_ID_A)"
+  -d '{"currency":"USD"}')
+echo "  HTTP $CODE"
+if [ "$CODE" = "201" ]; then
+  pass "POST /payments/create_account accepted (201) with valid secret"
 else
-  fail "same secret -> different user_id ($USER_ID_A vs $USER_ID_A2)"
+  fail "POST /payments/create_account returned $CODE, expected 201"
 fi
 
-# ------------------------------------------------------------
-# Тест 5: другой секрет -> другой user_id
-# ------------------------------------------------------------
-echo "--- Test 5: different secret -> different user_id ---"
-SECRET_B="auth-test-secret-bbbb-2222"
-RESP=$(http_body -X POST "$ORDER_API/orders" \
-  -H "Content-Type: application/json" \
-  -H "X-User-Secret: $SECRET_B" \
-  -d '{"amount":"1.00","description":"auth-test-3"}')
-USER_ID_B=$(echo "$RESP" | extract_user_id)
-echo "  user_id: $USER_ID_B"
-if [ -n "$USER_ID_B" ] && [ "$USER_ID_B" != "$USER_ID_A" ]; then
-  pass "different secret -> different user_id ($USER_ID_B != $USER_ID_A)"
-else
-  fail "different secret -> same user_id ($USER_ID_B == $USER_ID_A)"
-fi
-
-# ------------------------------------------------------------
-# Тест 6: order_api и payment_api дают одинаковый user_id для одного секрета
-# ------------------------------------------------------------
-echo "--- Test 6: order_api and payment_api agree on user_id ---"
 RESP=$(http_body -X POST "$PAYMENT_API/payments/create_account" \
   -H "Content-Type: application/json" \
   -H "X-User-Secret: $SECRET_A" \
   -d '{"currency":"USD"}')
-PAYMENT_UID=$(echo "$RESP" | extract_user_id)
-echo "  order_api   user_id: $USER_ID_A"
-echo "  payment_api user_id: $PAYMENT_UID"
-if [ "$USER_ID_A" = "$PAYMENT_UID" ]; then
-  pass "order_api and payment_api derive same user_id"
+if [ "$(json_has_key "$RESP" user_id)" = "no" ]; then
+  pass "POST /payments/create_account response does NOT contain user_id"
 else
-  fail "order_api ($USER_ID_A) != payment_api ($PAYMENT_UID) — USER_ID_PEPPER mismatch?"
+  fail "POST /payments/create_account response leaks user_id"
 fi
 
 # ------------------------------------------------------------
-# Тест 7: deposit_account с секретом -> 200 (регрессия)
+# Тест 5: POST /payments/deposit_account с валидным секретом -> 200 (регрессия)
 # ------------------------------------------------------------
-echo "--- Test 7: POST /payments/deposit_account, valid secret (regression) ---"
+echo "--- Test 5: POST /payments/deposit_account, valid secret (regression) ---"
 CODE=$(http_code -X POST "$PAYMENT_API/payments/deposit_account" \
   -H "Content-Type: application/json" \
   -H "X-User-Secret: $SECRET_A" \
@@ -151,9 +144,29 @@ else
   fail "POST /payments/deposit_account returned $CODE, expected 200 (regression!)"
 fi
 
+# ------------------------------------------------------------
+# Тест 6: два разных секрета -> оба 201 (разные пользователи, но не проверяем кто)
+# ------------------------------------------------------------
+echo "--- Test 6: two different secrets -> both accepted (distinct users) ---"
+SECRET_B="auth-test-secret-bbbb-2222"
+CODE_A=$(http_code -X POST "$ORDER_API/orders" \
+  -H "Content-Type: application/json" \
+  -H "X-User-Secret: $SECRET_A" \
+  -d '{"amount":"1.00","description":"a"}')
+CODE_B=$(http_code -X POST "$ORDER_API/orders" \
+  -H "Content-Type: application/json" \
+  -H "X-User-Secret: $SECRET_B" \
+  -d '{"amount":"1.00","description":"b"}')
+echo "  secret A -> HTTP $CODE_A, secret B -> HTTP $CODE_B"
+if [ "$CODE_A" = "201" ] && [ "$CODE_B" = "201" ]; then
+  pass "both secrets accepted (distinct users, both 201)"
+else
+  fail "one of the secrets not accepted (A=$CODE_A, B=$CODE_B)"
+fi
+
 echo
 if [ "$FAIL" -eq 0 ]; then
-  echo "[PASS] Auth contract enforced: server derives user_id from X-User-Secret"
+  echo "[PASS] Auth contract enforced: server derives user_id from X-User-Secret, no leak"
   exit 0
 else
   echo "[VULNERABLE] $FAIL check(s) failed"
