@@ -3,8 +3,8 @@ services:
     image: rabbitmq:3-management
     container_name: ms_rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
     ports:
       - "5672:5672"
       - "15672:15672"
@@ -18,15 +18,15 @@ services:
     image: postgres:16
     container_name: ms_order_postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${ORDER_PG_PASS}
       POSTGRES_DB: order_db
     ports:
       - "5433:5432"
     volumes:
       - order_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d order_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d order_db"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -35,15 +35,15 @@ services:
     image: postgres:16
     container_name: ms_payment_postgres
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PAYMENT_PG_PASS}
       POSTGRES_DB: payment_db
     ports:
       - "5434:5432"
     volumes:
       - payment_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d payment_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER} -d payment_db"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -52,8 +52,8 @@ services:
     image: dpage/pgadmin4:8
     container_name: ms_pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@example.com
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASS}
     ports:
       - "5050:80"
     depends_on:
@@ -74,10 +74,10 @@ services:
              python -u -m uvicorn src.order_service.api.app:app --host 0.0.0.0 --port 8001"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
-      USER_ID_PEPPER: 0c66fdf4b0a260f216c6eba66949bac9353364d89313dba0de5cfc74d1d8128b
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
+      USER_ID_PEPPER: ${USER_ID_PEPPER}
     ports:
       - "8001:8001"
     depends_on:
@@ -98,10 +98,10 @@ services:
              python -u -m uvicorn src.payment_service.api.app:app --host 0.0.0.0 --port 8002"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
-      USER_ID_PEPPER: 0c66fdf4b0a260f216c6eba66949bac9353364d89313dba0de5cfc74d1d8128b
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
+      USER_ID_PEPPER: ${USER_ID_PEPPER}
     ports:
       - "8002:8002"
     depends_on:
@@ -122,9 +122,9 @@ services:
              python -u -m src.order_service.workers.run_outbox_relay"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -143,9 +143,9 @@ services:
              python -u -m src.order_service.workers.run_consumer"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -164,9 +164,9 @@ services:
              python -u -m src.payment_service.workers.run_outbox_relay"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -185,9 +185,9 @@ services:
              python -u -m src.payment_service.workers.run_consumer"
     environment:
       PIP_CACHE_DIR: /pip-cache
-      ORDER_DATABASE_URL: postgresql+asyncpg://postgres:postgres@order_postgres:5432/order_db
-      PAYMENT_DATABASE_URL: postgresql+asyncpg://postgres:postgres@payment_postgres:5432/payment_db
-      RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+      ORDER_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${ORDER_PG_PASS}@order_postgres:5432/order_db
+      PAYMENT_DATABASE_URL: postgresql+asyncpg://${PG_USER}:${PAYMENT_PG_PASS}@payment_postgres:5432/payment_db
+      RABBIT_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672/
     depends_on:
       rabbitmq:
         condition: service_healthy
