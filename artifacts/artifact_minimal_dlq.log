@@ -1,0 +1,11 @@
+=== DLQ behavior check (API + rabbitmqctl) ===
+  [reset] restarting consumers to release unacked messages...
+--- order consumer ---
+  publish not-a-json -> order.payment_success: {"routed":true}
+  [FAIL] order consumer: order.status not empty after 30s: rmq=1/1 API=1/1
+--- payment consumer ---
+  publish not-a-json -> order.created: {"routed":true}
+  [FAIL] payment consumer: order.payment not empty after 30s: rmq=1/1 API=1/1
+
+[FAIL] 2 check(s) failed
+d
